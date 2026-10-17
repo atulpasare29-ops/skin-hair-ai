@@ -1,0 +1,178 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-olive: #4b5c3d;
+  --color-cream: #fbf6f2;
+  --color-orange2: #f19a3a;
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --background: #f7efe9;
+  --foreground: #2b2b2b;
+  --font-sans:
+    Roboto, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+    monospace;
+  --card: #ffffff;
+  --card-foreground: #2b2b2b;
+  --popover: #ffffff;
+  --popover-foreground: #2b2b2b;
+  --primary: #e67b2a;
+  --primary-foreground: #ffffff;
+  --secondary: #f3e3d3;
+  --secondary-foreground: #3a312c;
+  --muted: #f3ebe3;
+  --muted-foreground: #6d6a67;
+  --accent: #f19a3a;
+  --accent-foreground: #ffffff;
+  --destructive: #c3403e;
+  --border: #eadacb;
+  --input: #eadacb;
+  --ring: #e67b2a;
+  --chart-1: #e67b2a;
+  --chart-2: #4b5c3d;
+  --chart-3: #c3403e;
+  --chart-4: #f19a3a;
+  --chart-5: #8a6d4f;
+  --radius: 0.75rem;
+  --sidebar: #fbf6f2;
+  --sidebar-foreground: #2b2b2b;
+  --sidebar-primary: #e67b2a;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f3e3d3;
+  --sidebar-accent-foreground: #3a312c;
+  --sidebar-border: #eadacb;
+  --sidebar-ring: #e67b2a;
+}
+
+.dark {
+  --background: #201813;
+  --foreground: #f7efe9;
+  --card: #2a201a;
+  --card-foreground: #f7efe9;
+  --popover: #2a201a;
+  --popover-foreground: #f7efe9;
+  --primary: #e67b2a;
+  --primary-foreground: #ffffff;
+  --secondary: #3a312c;
+  --secondary-foreground: #f7efe9;
+  --muted: #3a312c;
+  --muted-foreground: #b5aaa2;
+  --accent: #4b5c3d;
+  --accent-foreground: #f7efe9;
+  --destructive: #c3403e;
+  --border: #3a312c;
+  --input: #3a312c;
+  --ring: #f19a3a;
+  --sidebar: #2a201a;
+  --sidebar-foreground: #f7efe9;
+  --sidebar-primary: #e67b2a;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #3a312c;
+  --sidebar-accent-foreground: #f7efe9;
+  --sidebar-border: #3a312c;
+  --sidebar-ring: #f19a3a;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+  .prose-storefront img {
+    @apply rounded-xl;
+  }
+}
+
+@keyframes metricIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.7);
+  }
+  60% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes scanSweep {
+  0% {
+    transform: translateY(-60px);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(500px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

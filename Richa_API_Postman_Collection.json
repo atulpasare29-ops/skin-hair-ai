@@ -1,0 +1,2759 @@
+{
+  "info": {
+    "name": "Dr Richa API Collection",
+    "description": "Complete API collection for Dr Richa AI Clinic (Laravel 10, routes/api.php - 76 routes).\n\nBase URL: https://drrichaaiclinic.com/api  (local: http://<vhost>/api)\nRate limit: 60 requests/min per IP/user. Send Accept: application/json to get JSON 401s instead of redirects.\n\n## Auth Flow\n1. POST /api/auth/login - sends OTP to mobile (returns otp in response in dev mode)\n2. POST /api/auth/verify-otp - returns Bearer access_token + user_id (auto-saved to collection variables)\n3. Use Authorization: Bearer {{token}} for protected endpoints\n4. NOTE: most auth:sanctum endpoints ALSO require user_id in body/query - send both\n\n## AI Analyzer Flow\n1. POST /api/analyzer/skin (or /hair) - upload photo (multipart front/side), get scan results\n2. GET /api/analyzer/task/{taskId} - poll PerfectCorp task status\n3. Use /api/analyzer/skin/auth or /hair/auth (Bearer) to store recommendations user-wise\n\n## Storefront Flow (public, Next.js)\nGET /api/storefront/settings | home | product-categories | products | products/{slug} | treatment-categories | treatments | blogs | blogs/{slug}\n\n## Routine Tracker Flow\n1. GET /api/routine/trackers - active trackers with weekly view\n2. GET /api/routine/products - products by morning/evening slot\n3. GET /api/routine/logs - log entries for calendar\n4. POST /api/routine/update-progress - mark slot completed/skipped\n5. GET /api/routine/weekly-progress - weekly summary\n\n## Chatbot (SkinBot) Flow\n1. POST /api/chatbot/guest/send - guest message (no auth)\n2. POST /api/chatbot/send - authenticated message (persists history, returns session_id)\n3. GET /api/chatbot/history?session_id=xxx - chat history\n4. DELETE /api/chatbot/history - clear history\n\n## Payment Flows\n- Checkout: POST /api/checkout/razorpay/order -> Razorpay checkout -> POST /api/checkout/razorpay/verify\n- Consultation: POST /api/consultations/book -> POST /api/consultations/payment/order -> .../payment/verify\n- Track: GET /api/checkout/track?order_id=\n\n## KNOWN ISSUES (in current backend, marked in collection)\n- GET /api/my/show_cart_data -> 500 (route maps to non-existent method)\n- GET /api/my/orders/{orderId} -> 500 (MyController@order missing; use /checkout/track)\n- PUT /api/user/addresses/edit/{id} + DELETE /api/user/addresses/delete/{id} -> 500 (methods commented out)\n- GET /api/recommendations/ -> returns HTML view, not JSON\n\n## Response envelopes (mixed)\n- Older: {status, status_code, message, payload}\n- Newer: {ok, message, data}\n- Storefront: {status, payload}\n- Chatbot: {reply, session_id, timestamp}",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://drrichaaiclinic.com/api"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "user_id",
+      "value": ""
+    },
+    {
+      "key": "chat_session_id",
+      "value": ""
+    },
+    {
+      "key": "product_slug",
+      "value": "example-product"
+    },
+    {
+      "key": "blog_slug",
+      "value": "example-blog-post"
+    }
+  ],
+  "item": [
+    {
+      "name": "General",
+      "description": "Health check and basic auth utilities.",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                ""
+              ]
+            },
+            "description": "Public. Returns {ok:true, message:'API is working fine.'}. Use to verify base_url."
+          }
+        },
+        {
+          "name": "Current Authenticated User",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/user",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "user"
+              ]
+            },
+            "description": "Requires Authorization: Bearer {{token}}. Returns the raw authenticated user object from the token."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Login (Send OTP)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mobile_no\": \"9876543210\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Sends OTP to mobile number. Creates user if not exists.\nReturns OTP in response (debug mode)."
+          }
+        },
+        {
+          "name": "Verify OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mobile_no\": \"9876543210\",\n  \"otp\": \"123456\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/verify-otp",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "verify-otp"
+              ]
+            },
+            "description": "Verifies OTP and returns Bearer access_token and user_id.\nSave the token and user_id to collection variables after success."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.access_token) {",
+                  "    pm.collectionVariables.set('token', jsonData.access_token);",
+                  "    pm.collectionVariables.set('user_id', String(jsonData.user_id));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/logout",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "Deletes current access token. Requires Bearer token."
+          }
+        },
+        {
+          "name": "About Yourself (Profile)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"John Doe\",\n  \"age\": 28,\n  \"gender\": \"male\",\n  \"phone_no\": \"9876543210\",\n  \"email\": \"john@example.com\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/auth/about_yourself",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "about_yourself"
+              ]
+            },
+            "description": "Creates or updates user profile info. Looks up user by phone number."
+          }
+        },
+        {
+          "name": "Dashboard Data",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/dashboard_data?user_id={{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "dashboard_data"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "{{user_id}}"
+                }
+              ]
+            },
+            "description": "Returns user info + all published treatments."
+          }
+        },
+        {
+          "name": "Get Profile Data",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/auth/get_profile_data?user_id={{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "get_profile_data"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "{{user_id}}"
+                }
+              ]
+            },
+            "description": "Returns minimal profile data: name, address, member_from."
+          }
+        }
+      ]
+    },
+    {
+      "name": "AI Analyzer",
+      "item": [
+        {
+          "name": "Analyze Skin (Unauthenticated)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "front",
+                  "type": "file",
+                  "src": "",
+                  "description": "Front face photo (required, jpeg/png, max 5MB)"
+                },
+                {
+                  "key": "side",
+                  "type": "file",
+                  "src": "",
+                  "description": "Side face photo (optional, jpeg/png, max 5MB)"
+                },
+                {
+                  "key": "type",
+                  "value": "skin",
+                  "description": "Analysis type: skin or face (optional, defaults to skin)"
+                },
+                {
+                  "key": "user_id",
+                  "value": "{{user_id}}",
+                  "description": "User ID (required)"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/analyzer/skin",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "analyzer",
+                "skin"
+              ]
+            },
+            "description": "Upload front/side photos for AI skin analysis. Uses PerfectCorp when configured, otherwise demo mode.\nReturns scan results with recommended products and treatments."
+          }
+        },
+        {
+          "name": "Analyze Skin (Authenticated)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "front",
+                  "type": "file",
+                  "src": "",
+                  "description": "Front face photo (required, jpeg/png, max 5MB)"
+                },
+                {
+                  "key": "side",
+                  "type": "file",
+                  "src": "",
+                  "description": "Side face photo (optional, jpeg/png, max 5MB)"
+                },
+                {
+                  "key": "type",
+                  "value": "skin",
+                  "description": "Analysis type: skin or face (optional, defaults to skin)"
+                },
+                {
+                  "key": "user_id",
+                  "value": "{{user_id}}",
+                  "description": "User ID (required)"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/analyzer/skin/auth",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "analyzer",
+                "skin",
+                "auth"
+              ]
+            },
+            "description": "Same as skin analyzer but also stores recommendations to user_recommendations table. Requires Bearer token."
+          }
+        },
+        {
+          "name": "Analyze Hair (Unauthenticated)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "front",
+                  "type": "file",
+                  "src": "",
+                  "description": "Front hair photo (required, jpeg/png, max 5MB)"
+                },
+                {
+                  "key": "side",
+                  "type": "file",
+                  "src": "",
+                  "description": "Side hair photo (optional, jpeg/png, max 5MB)"
+                },
+                {
+                  "key": "user_id",
+                  "value": "{{user_id}}",
+                  "description": "User ID (required)"
+                },
+                {
+                  "key": "questions[main_concern]",
+                  "value": "Hair Fall",
+                  "description": "Main concern (optional)"
+                },
+                {
+                  "key": "questions[scalp_type]",
+                  "value": "Oily",
+                  "description": "Scalp type (optional)"
+                },
+                {
+                  "key": "questions[duration]",
+                  "value": "6 months",
+                  "description": "Duration of problem (optional)"
+                },
+                {
+                  "key": "questions[chemical_treatment]",
+                  "value": "No",
+                  "description": "Any chemical treatment (optional)"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/analyzer/hair",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "analyzer",
+                "hair"
+              ]
+            },
+            "description": "Upload front/side photos for AI hair analysis. Returns scan results with recommended products and treatments."
+          }
+        },
+        {
+          "name": "Analyze Hair (Authenticated)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "front",
+                  "type": "file",
+                  "src": "",
+                  "description": "Front hair photo (required, jpeg/png, max 5MB)"
+                },
+                {
+                  "key": "side",
+                  "type": "file",
+                  "src": "",
+                  "description": "Side hair photo (optional, jpeg/png, max 5MB)"
+                },
+                {
+                  "key": "user_id",
+                  "value": "{{user_id}}",
+                  "description": "User ID (required)"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/analyzer/hair/auth",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "analyzer",
+                "hair",
+                "auth"
+              ]
+            },
+            "description": "Same as hair analyzer but also stores recommendations to user_recommendations table. Requires Bearer token."
+          }
+        },
+        {
+          "name": "Get Analysis Task Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/analyzer/task/{{taskId}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "analyzer",
+                "task",
+                "{{taskId}}"
+              ]
+            },
+            "description": "Poll for PerfectCorp analysis results. Use the task_id returned from skin analysis when PerfectCorp is configured."
+          }
+        }
+      ]
+    },
+    {
+      "name": "User Profile",
+      "item": [
+        {
+          "name": "Update Personal Info",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": {{user_id}},\n  \"full_name\": \"John Doe\",\n  \"phone_number\": \"9876543210\",\n  \"age\": 28,\n  \"gender\": \"male\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/user/personal-info",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "user",
+                "personal-info"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Addresses",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/user/addresses_listing?user_id={{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "user",
+                "addresses_listing"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "{{user_id}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Add Address",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": {{user_id}},\n  \"label\": \"Home\",\n  \"phone\": \"9876543210\",\n  \"address_line1\": \"123 Main Street\",\n  \"address_line2\": \"Apt 4B\",\n  \"landmark\": \"Near City Park\",\n  \"city\": \"Mumbai\",\n  \"state\": \"Maharashtra\",\n  \"pincode\": \"400001\",\n  \"country\": \"India\",\n  \"is_default\": true\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/user/addresses_add",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "user",
+                "addresses_add"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Prescriptions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/user/prescriptions",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "user",
+                "prescriptions"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Add Prescription",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "consultation_id",
+                  "value": "1",
+                  "description": "Optional"
+                },
+                {
+                  "key": "doctor_name",
+                  "value": "Dr. Richa",
+                  "description": "Optional"
+                },
+                {
+                  "key": "clinic_name",
+                  "value": "Richa Clinic",
+                  "description": "Optional"
+                },
+                {
+                  "key": "diagnosis",
+                  "value": "Acne treatment",
+                  "description": "Optional"
+                },
+                {
+                  "key": "notes",
+                  "value": "Apply cream twice daily",
+                  "description": "Optional"
+                },
+                {
+                  "key": "prescribed_at",
+                  "value": "2025-01-15",
+                  "description": "Date (optional)"
+                },
+                {
+                  "key": "medicines[0][name]",
+                  "value": "Clindamycin",
+                  "description": "Optional"
+                },
+                {
+                  "key": "medicines[0][dosage]",
+                  "value": "1%",
+                  "description": "Optional"
+                },
+                {
+                  "key": "medicines[0][frequency]",
+                  "value": "Twice daily",
+                  "description": "Optional"
+                },
+                {
+                  "key": "medicines[0][duration]",
+                  "value": "2 weeks",
+                  "description": "Optional"
+                },
+                {
+                  "key": "attachment",
+                  "type": "file",
+                  "src": "",
+                  "description": "Optional file (jpeg/jpg/png/pdf, max 5MB)"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/user/prescriptions",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "user",
+                "prescriptions"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Prescription",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"doctor_name\": \"Dr. Richa Sharma\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/user/prescriptions/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "user",
+                "prescriptions",
+                "1"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Prescription",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/user/prescriptions/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "user",
+                "prescriptions",
+                "1"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Edit Address (KNOWN ISSUE)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/user/addresses/edit/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "user",
+                "addresses",
+                "edit",
+                "1"
+              ]
+            },
+            "description": "KNOWN ISSUE: route registered but UserController@addressesUpdate() is commented out (lines ~509-566) -> returns 500. Same body as Add Address.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{user_id}}\",\n  \"address_line1\": \"221B Baker Street\",\n  \"city\": \"Mumbai\",\n  \"state\": \"Maharashtra\",\n  \"pincode\": \"400001\",\n  \"is_default\": false\n}"
+            }
+          }
+        },
+        {
+          "name": "Delete Address (KNOWN ISSUE)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/user/addresses/delete/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "user",
+                "addresses",
+                "delete",
+                "1"
+              ]
+            },
+            "description": "KNOWN ISSUE: route registered but UserController@addressesDestroy() is commented out (lines ~568-587) -> returns 500."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Products",
+      "item": [
+        {
+          "name": "List Categories",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products/categories",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products",
+                "categories"
+              ]
+            },
+            "description": "Returns all active product categories."
+          }
+        },
+        {
+          "name": "Category Products",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/products/categories/products/1?type=skin&per_page=12",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "products",
+                "categories",
+                "products",
+                "1"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "skin",
+                  "description": "Filter by type: skin, hair, weight"
+                },
+                {
+                  "key": "per_page",
+                  "value": "12",
+                  "description": "Items per page (1-50)"
+                }
+              ]
+            },
+            "description": "Returns paginated products for a category. Category can be slug or ID."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Storefront (Website)",
+      "description": "Public read-only APIs consumed by the Next.js storefront. All responses use {status:true, payload:{...}} envelope.",
+      "item": [
+        {
+          "name": "Site Settings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/storefront/settings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "storefront",
+                "settings"
+              ]
+            },
+            "description": "Public. payload: {site, header, contact, social}."
+          }
+        },
+        {
+          "name": "Home Page Data",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/storefront/home",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "storefront",
+                "home"
+              ]
+            },
+            "description": "Public. payload: {best_selling:[products], testimonials:[{name,text,stars,image}]}."
+          }
+        },
+        {
+          "name": "Product Categories",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/storefront/product-categories",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "storefront",
+                "product-categories"
+              ]
+            },
+            "description": "Public. payload: [{id, name, slug, product_type}]."
+          }
+        },
+        {
+          "name": "List Products",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/storefront/products?type=skin&sort=popularity&per_page=12&page=1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "storefront",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "skin",
+                  "disabled": true
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "sort",
+                  "value": "popularity",
+                  "disabled": true
+                },
+                {
+                  "key": "category",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "12",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Public. Query params - type: skin|hair|weight; q: search text; sort: popularity|newest|price_low|price_high; category: category slug; per_page: 1-50 (default 12); page: int. payload: {filters, products[], pagination}."
+          }
+        },
+        {
+          "name": "Product Detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/storefront/products/{{product_slug}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "storefront",
+                "products",
+                "{{product_slug}}"
+              ]
+            },
+            "description": "Public. {slugOrId} = product slug or numeric id. payload: {product, related[]}. 404 if not found."
+          }
+        },
+        {
+          "name": "Treatment Categories",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/storefront/treatment-categories",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "storefront",
+                "treatment-categories"
+              ]
+            },
+            "description": "Public. payload: [{id, name, slug}]."
+          }
+        },
+        {
+          "name": "List Treatments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/storefront/treatments?per_page=12&page=1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "storefront",
+                "treatments"
+              ],
+              "query": [
+                {
+                  "key": "category",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "12",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Public. Query - category: slug; per_page: 1-50 (default 12); page. payload: {filters, treatments[], pagination}."
+          }
+        },
+        {
+          "name": "List Blogs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/storefront/blogs?cat=all&page=1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "storefront",
+                "blogs"
+              ],
+              "query": [
+                {
+                  "key": "cat",
+                  "value": "all",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Public. Query - cat: category slug or 'all' (default); page (12 posts/page). payload: {categories, active_category, posts[], pagination}."
+          }
+        },
+        {
+          "name": "Blog Detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/storefront/blogs/{{blog_slug}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "storefront",
+                "blogs",
+                "{{blog_slug}}"
+              ]
+            },
+            "description": "Public. {blogSlug} = blog slug. payload: {post, latest[]}. 404 if not found."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rewards",
+      "item": [
+        {
+          "name": "Get Reward Points & History",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/user/rewards",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "user",
+                "rewards"
+              ]
+            },
+            "description": "Returns the authenticated user's available reward points balance and full reward transaction history (earned/redeemed)."
+          }
+        },
+        {
+          "name": "Apply Reward Points",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"redeem_points\": 50\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/user/apply-reward-points",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "user",
+                "apply-reward-points"
+              ]
+            },
+            "description": "Validates the number of points the user wants to redeem and returns the discount amount (1 point = ₹1). Use this before creating a Razorpay order to confirm the discount."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Recommendations",
+      "item": [
+        {
+          "name": "Recommendations Index (KNOWN ISSUE)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/recommendations/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "recommendations",
+                ""
+              ]
+            },
+            "description": "KNOWN ISSUE: RecommendationController@index() is commented out; inherits Website\\AiAnalyzerController@index and returns an HTML Blade view, not JSON. Use the two endpoints below instead."
+          }
+        },
+        {
+          "name": "Product Recommendations (User-wise)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/recommendations/product_recommendation?user_id={{user_id}}&limit=6",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "recommendations",
+                "product_recommendation"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "{{user_id}}"
+                },
+                {
+                  "key": "limit",
+                  "value": "6"
+                }
+              ]
+            },
+            "description": "Returns stored recommendations for user across skin/hair/weight types."
+          }
+        },
+        {
+          "name": "Stored Recommendations",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/recommendations/user/stored?type=skin",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "recommendations",
+                "user",
+                "stored"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "skin",
+                  "description": "Filter by type: skin, hair, or omit for all"
+                }
+              ]
+            },
+            "description": "Returns the authenticated user's stored recommendations."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cart",
+      "item": [
+        {
+          "name": "Show Cart (KNOWN ISSUE)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/my/show_cart_data?user_id={{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "my",
+                "show_cart_data"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "{{user_id}}"
+                }
+              ]
+            },
+            "description": "KNOWN ISSUE: route maps to a non-existent controller method (three spaces) -> returns 500; the real method is MyController@cart(). Workaround: none from API yet - use POST /my/Add_cart and read its response, or ask backend to fix the route to MyController::cart."
+          }
+        },
+        {
+          "name": "Add to Cart",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": {{user_id}},\n  \"items\": [\n    {\n      \"product_id\": 1,\n      \"quantity\": 2\n    },\n    {\n      \"product_id\": 2,\n      \"quantity\": 1\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/my/Add_cart",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "my",
+                "Add_cart"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Cart Item",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": {{user_id}},\n  \"quantity\": 3\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/my/cart/edit/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "my",
+                "cart",
+                "edit",
+                "1"
+              ]
+            },
+            "description": "Sets cart quantity for a product. Use quantity=0 to remove item."
+          }
+        },
+        {
+          "name": "Update Quantity (by cart_id)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cart_id\": 1,\n  \"quantity\": 2\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/my/updateQuantity",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "my",
+                "updateQuantity"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete from Cart",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": {{user_id}}\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/my/cart/delete/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "my",
+                "cart",
+                "delete",
+                "1"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Checkout",
+      "item": [
+        {
+          "name": "Create Razorpay Order",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"John Doe\",\n  \"email\": \"john@example.com\",\n  \"phone\": \"9876543210\",\n  \"address1\": \"123 Test St\",\n  \"city\": \"Test City\",\n  \"state\": \"Test State\",\n  \"pincode\": \"123456\",\n  \"country\": \"India\",\n  \"redeem_points\": 50\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/checkout/razorpay/order",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "checkout",
+                "razorpay",
+                "order"
+              ]
+            },
+            "description": "Creates a Razorpay order for payment. Requires shipping address details. Set redeem_points to the number of reward points to use (1 point = ₹1 discount). Requires Bearer token."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.test('Response is ok', function () { pm.expect(jsonData.ok).to.be.true; });",
+                  "",
+                  "if (jsonData.ok) {",
+                  "    var redeemPts = jsonData.order.redeem_points || 0;",
+                  "    var discount = jsonData.order.discount || 0;",
+                  "    var subtotal = jsonData.order.subtotal;",
+                  "    var total = jsonData.order.total_amount;",
+                  "    var razorpayAmt = jsonData.razorpay.amount;",
+                  "",
+                  "    pm.test('redeem_points is returned in response', function () {",
+                  "        pm.expect(redeemPts).to.be.a('number');",
+                  "    });",
+                  "",
+                  "    pm.test('discount equals redeem_points (1 pt = ₹1)', function () {",
+                  "        pm.expect(discount).to.eql(redeemPts);",
+                  "    });",
+                  "",
+                  "    pm.test('total_amount = subtotal - redeem_points + shipping', function () {",
+                  "        var shipping = jsonData.order.shipping_charge || 0;",
+                  "        var expected = subtotal - redeemPts + shipping;",
+                  "        if (expected < 0) expected = 0;",
+                  "        pm.expect(total).to.be.closeTo(expected, 0.01);",
+                  "    });",
+                  "",
+                  "    pm.test('razorpay.amount matches total_amount in paise', function () {",
+                  "        pm.expect(razorpayAmt).to.eql(Math.round(total * 100));",
+                  "    });",
+                  "",
+                  "    console.log('Subtotal: ₹' + subtotal);",
+                  "    console.log('Redeem Points: ' + redeemPts);",
+                  "    console.log('Discount: ₹' + discount);",
+                  "    console.log('Total Amount: ₹' + total);",
+                  "    console.log('Razorpay Amount: ' + razorpayAmt + ' paise (₹' + (razorpayAmt/100) + ')');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify Razorpay Payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"internal_order_id\": 1,\n  \"razorpay_order_id\": \"order_xxxxxxxxx\",\n  \"razorpay_payment_id\": \"pay_xxxxxxxxx\",\n  \"razorpay_signature\": \"signature_xxxxxxxxx\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/checkout/razorpay/verify",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "checkout",
+                "razorpay",
+                "verify"
+              ]
+            },
+            "description": "Verifies Razorpay payment signature and marks order as paid. Automatically earns reward points for purchased products and deducts any redeemed points. Requires Bearer token."
+          }
+        },
+        {
+          "name": "Get Shipping Rate",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/checkout/shipping-rate?pincode=123456",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "checkout",
+                "shipping-rate"
+              ],
+              "query": [
+                {
+                  "key": "pincode",
+                  "value": "123456"
+                }
+              ]
+            },
+            "description": "Get shipping charges based on delivery pincode."
+          }
+        },
+        {
+          "name": "Track Order",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/checkout/track?order_id=1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "checkout",
+                "track"
+              ],
+              "query": [
+                {
+                  "key": "order_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Requires Bearer token. Query - order_id (required, integer >=1). Returns order with status, payment_status, customer, shipping_address, items[], shiprocket_* tracking fields. 404 if not found."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Orders",
+      "item": [
+        {
+          "name": "View Orders",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/my/view_orders?user_id={{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "my",
+                "view_orders"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "{{user_id}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Order Detail (KNOWN ISSUE)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/my/orders/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "my",
+                "orders",
+                "1"
+              ]
+            },
+            "description": "KNOWN ISSUE: route exists in routes/api.php but MyController@order() is not implemented -> returns 500. Use 'Track Order' (GET /checkout/track?order_id=) instead."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Wishlist",
+      "item": [
+        {
+          "name": "Show Wishlist",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/my/show_wishlist?user_id={{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "my",
+                "show_wishlist"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "{{user_id}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Add to Wishlist",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": {{user_id}},\n  \"product_id\": 1\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/my/addToWishlist",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "my",
+                "addToWishlist"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Remove from Wishlist",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": {{user_id}},\n  \"product_id\": 1\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/my/removeFromWishlist",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "my",
+                "removeFromWishlist"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Appointments / Consultations",
+      "item": [
+        {
+          "name": "Book Consultation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "user_id",
+                  "value": "{{user_id}}"
+                },
+                {
+                  "key": "consultation_type",
+                  "value": "video"
+                },
+                {
+                  "key": "consultation_category",
+                  "value": "skin_care"
+                },
+                {
+                  "key": "appointment_date",
+                  "value": "2025-02-15"
+                },
+                {
+                  "key": "appointment_time",
+                  "value": "10:30"
+                },
+                {
+                  "key": "skin_type",
+                  "value": "oily",
+                  "description": "Optional"
+                },
+                {
+                  "key": "concern_type",
+                  "value": "Acne",
+                  "description": "Optional"
+                },
+                {
+                  "key": "duration_of_problem",
+                  "value": "6 months",
+                  "description": "Optional"
+                },
+                {
+                  "key": "treatment_history",
+                  "value": "None",
+                  "description": "Optional"
+                },
+                {
+                  "key": "skin_photo",
+                  "type": "file",
+                  "src": "",
+                  "description": "Optional image (jpg/jpeg/png, max 5MB)"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/consultations/book",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "consultations",
+                "book"
+              ]
+            },
+            "description": "Books a consultation appointment. Creates Razorpay payment order."
+          }
+        },
+        {
+          "name": "Create Payment Order",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"consultation_id\": 1\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/consultations/payment/order",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "consultations",
+                "payment",
+                "order"
+              ]
+            },
+            "description": "Creates or refreshes a Razorpay payment order for the consultation."
+          }
+        },
+        {
+          "name": "Verify Payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"consultation_id\": 1,\n  \"razorpay_order_id\": \"order_xxxxxxxxx\",\n  \"razorpay_payment_id\": \"pay_xxxxxxxxx\",\n  \"razorpay_signature\": \"signature_xxxxxxxxx\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/consultations/payment/verify",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "consultations",
+                "payment",
+                "verify"
+              ]
+            },
+            "description": "Verifies Razorpay payment signature and marks consultation as confirmed."
+          }
+        },
+        {
+          "name": "My Appointments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/my/appointments",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "my",
+                "appointments"
+              ]
+            },
+            "description": "Returns consultations separated into upcoming_appointments (date >= today, status not completed/cancelled) and past_appointments (date < today or status completed/cancelled). Requires Bearer token."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reports / Analysis History",
+      "item": [
+        {
+          "name": "Analysis Reports List",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/my/analysis-reports",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "my",
+                "analysis-reports"
+              ]
+            },
+            "description": "Returns combined skin and hair scan analysis history for authenticated user."
+          }
+        },
+        {
+          "name": "Report Detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/my/reports/skin/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "my",
+                "reports",
+                "skin",
+                "1"
+              ]
+            },
+            "description": "Returns full detail of a specific scan report. Type can be 'skin' or 'hair'."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        {
+          "name": "List Notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/notifications?per_page=15",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "description": "Items per page (1-50)"
+                }
+              ]
+            },
+            "description": "Returns paginated notifications for the authenticated user with unread_count. Requires Bearer token."
+          }
+        },
+        {
+          "name": "Get Unread Count",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/notifications/unread-count",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "notifications",
+                "unread-count"
+              ]
+            },
+            "description": "Returns the count of unread notifications. Use this for badge counters. Requires Bearer token."
+          }
+        },
+        {
+          "name": "Mark Notification as Read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/notifications/read/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "notifications",
+                "read",
+                "1"
+              ]
+            },
+            "description": "Marks a single notification as read. Replace 1 with the notification ID. Requires Bearer token."
+          }
+        },
+        {
+          "name": "Mark All as Read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/notifications/read-all",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "notifications",
+                "read-all"
+              ]
+            },
+            "description": "Marks all unread notifications as read. Requires Bearer token."
+          }
+        },
+        {
+          "name": "Register Device (FCM Token)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcm_token\": \"firebase_fcm_token_here\",\n  \"platform\": \"android\",\n  \"device_name\": \"Pixel 7\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/notifications/register-device",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "notifications",
+                "register-device"
+              ]
+            },
+            "description": "Registers the device FCM token for push notifications. Call this on app launch and when token refreshes. Platform: android/ios/web. Requires Bearer token."
+          }
+        },
+        {
+          "name": "Remove Device",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/notifications/device/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "notifications",
+                "device",
+                "1"
+              ]
+            },
+            "description": "Removes a registered device by ID. Use on logout. Requires Bearer token."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Routine Tracker",
+      "item": [
+        {
+          "name": "Get My Routine Trackers",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/routine/trackers",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "routine",
+                "trackers"
+              ]
+            },
+            "description": "Returns all active routine trackers for the authenticated user with weekly progress and day-by-day breakdown. Includes tracker details, product info, and logs for the current week."
+          }
+        },
+        {
+          "name": "Get Routine Tracker Detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/routine/trackers/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "routine",
+                "trackers",
+                "1"
+              ]
+            },
+            "description": "Returns detailed information for a single routine tracker including all logs, stats (completed/skipped/missed), and product instructions. Replace 1 with the tracker ID."
+          }
+        },
+        {
+          "name": "Get Routine Products by Category",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/routine/products?category=all&start=2025-01-06&end=2025-01-12",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "routine",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "category",
+                  "value": "all",
+                  "description": "Filter: all, skincare, haircare, laser, weightloss"
+                },
+                {
+                  "key": "start",
+                  "value": "2025-01-06",
+                  "description": "Week start date (YYYY-MM-DD), defaults to current week Monday"
+                },
+                {
+                  "key": "end",
+                  "value": "2025-01-12",
+                  "description": "Week end date (YYYY-MM-DD), defaults to current week Sunday"
+                }
+              ]
+            },
+            "description": "Returns routine products grouped by time slot (morning, evening, default) for the given date range. Products with twice_daily frequency appear in both morning and evening."
+          }
+        },
+        {
+          "name": "Get Routine Logs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/routine/logs?category=all&start=2025-01-06&end=2025-01-12",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "routine",
+                "logs"
+              ],
+              "query": [
+                {
+                  "key": "category",
+                  "value": "all",
+                  "description": "Filter: all, skincare, haircare, laser, weightloss"
+                },
+                {
+                  "key": "start",
+                  "value": "2025-01-06",
+                  "description": "Start date (YYYY-MM-DD)"
+                },
+                {
+                  "key": "end",
+                  "value": "2025-01-12",
+                  "description": "End date (YYYY-MM-DD)"
+                }
+              ]
+            },
+            "description": "Returns log entries as key-value pairs where key format is '{tracker_id}|{date}|{time_slot}' and value is status (completed/skipped/missed). Use this to render the calendar view."
+          }
+        },
+        {
+          "name": "Update Routine Progress",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tracker_id\": 1,\n  \"log_date\": \"2025-01-08\",\n  \"time_slot\": \"morning\",\n  \"status\": \"completed\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/routine/update-progress",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "routine",
+                "update-progress"
+              ]
+            },
+            "description": "Mark a routine slot as completed or skipped. Pass tracker_id, log_date, time_slot (morning/evening/default), and status (completed/skipped). Creates or updates the log entry."
+          }
+        },
+        {
+          "name": "Get Weekly Progress",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/routine/weekly-progress",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "routine",
+                "weekly-progress"
+              ]
+            },
+            "description": "Returns weekly progress summary including total slots, completed slots, percentage, daily breakdown, and current streak count."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Chatbot (SkinBot)",
+      "item": [
+        {
+          "name": "Send Message (Guest)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"What treatments do you offer for acne?\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/chatbot/guest/send",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "chatbot",
+                "guest",
+                "send"
+              ]
+            },
+            "description": "Send a message to SkinBot as a guest (no auth required). No history is persisted. Pass optional `history` array for multi-turn context."
+          }
+        },
+        {
+          "name": "Send Message (Authenticated)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"What treatments do you offer for acne?\",\n  \"session_id\": \"optional-session-uuid\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/chatbot/send",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "chatbot",
+                "send"
+              ]
+            },
+            "description": "Send a message to SkinBot (authenticated). Messages are persisted to DB. Pass `session_id` to continue a conversation; omit to start a new session. Requires Bearer token."
+          }
+        },
+        {
+          "name": "Get Chat History",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/chatbot/history?session_id={{chat_session_id}}&limit=50",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "chatbot",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "session_id",
+                  "value": "{{chat_session_id}}",
+                  "description": "The session_id returned from Send Message"
+                },
+                {
+                  "key": "limit",
+                  "value": "50",
+                  "description": "Max messages to return (1-100, default 50)"
+                }
+              ]
+            },
+            "description": "Get paginated chat history for a session. Requires Bearer token."
+          }
+        },
+        {
+          "name": "Clear Chat History",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"session_id\": \"{{chat_session_id}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/chatbot/history",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "chatbot",
+                "history"
+              ]
+            },
+            "description": "Clear all chat messages for a session. Requires Bearer token."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Webhooks (Setup/Testing)",
+      "description": "Outbound webhooks. Signature headers are verified server-side; sample payloads are for local testing only (signature will fail unless you generate a valid HMAC).",
+      "item": [
+        {
+          "name": "Razorpay Webhook",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/webhook/razorpay",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "webhook",
+                "razorpay"
+              ]
+            },
+            "description": "Configure in Razorpay Dashboard > Settings > Webhooks: https://drrichaaiclinic.com/api/webhook/razorpay (events: payment.captured, payment.authorized).\nHeader X-Razorpay-Signature = HMAC-SHA256(raw body, razorpay.key_secret). Returns 400 if signature missing/invalid.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"entity\": \"event\",\n  \"event\": \"payment.captured\",\n  \"payload\": {\n    \"payment\": {\n      \"entity\": {\n        \"id\": \"pay_XXXXXXXXXXXX\",\n        \"amount\": 49900,\n        \"currency\": \"INR\",\n        \"status\": \"captured\",\n        \"order_id\": \"order_XXXXXXXXXXXX\"\n      }\n    }\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "Interakt WhatsApp Webhook",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/interakt/webhook",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "interakt",
+                "webhook"
+              ]
+            },
+            "description": "Configure in Interakt > Developer Settings > Webhooks: https://drrichaaiclinic.com/api/interakt/webhook\nHeader Interakt-Signature = 'sha256=' + HMAC-SHA256(raw body, interakt.webhook_secret). Returns 401 if signature invalid.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event\": \"message.received\",\n  \"data\": {\n    \"phone\": \"+919876543210\",\n    \"message\": \"Hi\"\n  }\n}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
