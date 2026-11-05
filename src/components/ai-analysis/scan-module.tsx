@@ -59,61 +59,85 @@ type YMKApi = {
 declare global {
   interface Window {
     YMK?: YMKApi;
-    /** Must be assigned before the Camera Kit SDK script loads. */
+    /** Documented hook name. */
     YMKAsyncInit?: () => void;
+    /** Name the v2.5 SDK bundle actually looks for. */
+    ymkAsyncInit?: () => void;
   }
 }
 
 let cameraKitPromise: Promise<YMKApi> | null = null;
+let cameraKitListenersAttached = false;
 let onCapturedImages: ((imgs: CapturedImage[]) => void) | null = null;
+
+function attachCameraKitListeners(ymk: YMKApi) {
+  if (cameraKitListenersAttached) return;
+  cameraKitListenersAttached = true;
+
+  ymk.addEventListener("faceDetectionCaptured", (...args: unknown[]) => {
+    const result = args[0] as { images?: CapturedImage[] } | undefined;
+    if (result?.images?.length) onCapturedImages?.(result.images);
+  });
+
+  ymk.addEventListener("cameraFailed", (...args: unknown[]) => {
+    const code =
+      typeof args[0] === "string"
+        ? args[0]
+        : ((args[0] as { code?: string } | undefined)?.code ?? "");
+    const messages: Record<string, string> = {
+      error_permission_denied:
+        "Camera permission was denied. Allow camera access in your browser settings, or upload a photo instead.",
+      error_resolution_unsupported:
+        "Your camera resolution is too low for guided capture. Please upload a photo instead.",
+      error_access_failed:
+        "Could not access the camera. Please upload a photo instead.",
+    };
+    toast.error(
+      messages[code] ??
+        "Camera failed to start. Please upload a photo instead.",
+    );
+  });
+}
 
 function loadCameraKitSdk(): Promise<YMKApi> {
   if (typeof window === "undefined") {
     return Promise.reject(new Error("Camera Kit requires a browser"));
   }
-  if (window.YMK) return Promise.resolve(window.YMK);
+  if (window.YMK) {
+    attachCameraKitListeners(window.YMK);
+    return Promise.resolve(window.YMK);
+  }
   if (cameraKitPromise) return cameraKitPromise;
 
   cameraKitPromise = new Promise<YMKApi>((resolve, reject) => {
-    // The SDK invokes window.YMKAsyncInit once it finishes loading.
-    window.YMKAsyncInit = () => {
+    let settled = false;
+
+    const finish = () => {
+      if (settled) return;
       const ymk = window.YMK;
       if (!ymk) {
+        settled = true;
+        cameraKitPromise = null;
         reject(new Error("Camera Kit loaded without a YMK global"));
         return;
       }
-
-      ymk.addEventListener("loaded", () => resolve(ymk));
-
-      ymk.addEventListener("faceDetectionCaptured", (...args: unknown[]) => {
-        const result = args[0] as { images?: CapturedImage[] } | undefined;
-        if (result?.images?.length) onCapturedImages?.(result.images);
-      });
-
-      ymk.addEventListener("cameraFailed", (...args: unknown[]) => {
-        const code =
-          typeof args[0] === "string"
-            ? args[0]
-            : ((args[0] as { code?: string } | undefined)?.code ?? "");
-        const messages: Record<string, string> = {
-          error_permission_denied:
-            "Camera permission was denied. Allow camera access in your browser settings, or upload a photo instead.",
-          error_resolution_unsupported:
-            "Your camera resolution is too low for guided capture. Please upload a photo instead.",
-          error_access_failed:
-            "Could not access the camera. Please upload a photo instead.",
-        };
-        toast.error(
-          messages[code] ??
-            "Camera failed to start. Please upload a photo instead.",
-        );
-      });
+      settled = true;
+      attachCameraKitListeners(ymk);
+      resolve(ymk);
     };
+
+    // The deployed v2.5 bundle checks the lowercase name, while the docs use
+    // the capitalized one — assign both so either build works.
+    window.ymkAsyncInit = finish;
+    window.YMKAsyncInit = finish;
 
     const script = document.createElement("script");
     script.src = CAMERA_KIT_SDK_URL;
     script.async = true;
+    // Resolve from onload too, in case the SDK's async-init hook changes name.
+    script.onload = finish;
     script.onerror = () => {
+      settled = true;
       cameraKitPromise = null;
       reject(new Error("Failed to load the PerfectCorp Camera Kit SDK"));
     };
