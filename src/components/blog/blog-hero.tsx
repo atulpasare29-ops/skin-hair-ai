@@ -9,7 +9,7 @@ export function BlogHero() {
       {/* Background */}
       <div className="absolute inset-0">
         <Image
-          src="/blog/hero.jpg"
+          src="/blog/hero.png"
           alt=""
           fill
           priority

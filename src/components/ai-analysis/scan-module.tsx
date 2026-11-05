@@ -8,16 +8,21 @@ import {
   ArrowLeftIcon,
   CameraIcon,
   CheckIcon,
+  Loader2Icon,
   RefreshCwIcon,
   ScanFaceIcon,
   UploadIcon,
   XIcon,
 } from "lucide-react";
-import { analyzeScanAction } from "@/app/actions/analysis";
+import {
+  analyzeScanAction,
+  getAnalysisTaskAction,
+} from "@/app/actions/analysis";
 import type { AnalysisResult } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { ScanResultPanel } from "./scan-result-panel";
 
 type Mode = "skin" | "hair";
 type Slot = "front" | "side";
@@ -377,6 +382,11 @@ export function ScanModule({ mode }: { mode: Mode }) {
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  /** PerfectCorp mode: analyze returns a task stub we must poll for the report. */
+  const [pendingTask, setPendingTask] = useState<{
+    taskId: string;
+    scanId: number | null;
+  } | null>(null);
 
   const frontInputRef = useRef<HTMLInputElement>(null);
   const sideInputRef = useRef<HTMLInputElement>(null);
@@ -430,12 +440,12 @@ export function ScanModule({ mode }: { mode: Mode }) {
 
   /* ------------------------------ submit --------------------------------- */
 
-  const ready = Boolean(shots.front && shots.side);
+  const ready = Boolean(shots.front);
 
   const submit = useCallback(async () => {
     const front = shots.front?.file;
     const side = shots.side?.file;
-    if (!front || !side) return;
+    if (!front) return;
 
     setSubmitting(true);
     setActionError(null);
@@ -444,7 +454,9 @@ export function ScanModule({ mode }: { mode: Mode }) {
       if (mode === "hair") {
         try {
           const raw = sessionStorage.getItem(HAIR_ANSWERS_KEY);
-          const answers = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+          const answers = raw
+            ? (JSON.parse(raw) as Record<string, string>)
+            : {};
           for (const [k, v] of Object.entries(answers)) {
             const key = ANSWER_TO_QUESTION[k];
             if (key && v) questions[key] = v;
@@ -465,13 +477,27 @@ export function ScanModule({ mode }: { mode: Mode }) {
       const fd = new FormData();
       fd.set("mode", mode);
       fd.set("front", front);
-      fd.set("side", side);
+      if (side) fd.set("side", side);
       fd.set("questions", JSON.stringify(questions));
 
       const res = await analyzeScanAction(fd);
-      setResult(res);
-      toast.success("Analysis complete");
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      const status = (res.task_status ?? "").toLowerCase();
+      const hasInlineReport =
+        res.overall_score != null ||
+        Object.keys(res.scores ?? {}).length > 0 ||
+        (res.recommended_products?.length ?? 0) > 0;
+      if (res.task_id && status !== "success" && !hasInlineReport) {
+        // PerfectCorp is still processing — switch to the polling view.
+        setPendingTask({
+          taskId: res.task_id,
+          scanId: typeof res.scan_id === "number" ? res.scan_id : null,
+        });
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        setResult(res);
+        toast.success("Analysis complete");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Analysis failed. Try again.";
@@ -482,6 +508,87 @@ export function ScanModule({ mode }: { mode: Mode }) {
     }
   }, [mode, shots]);
 
+  /* ------------------------- task polling ------------------------- */
+
+  useEffect(() => {
+    if (!pendingTask) return;
+    const { taskId, scanId } = pendingTask;
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
+    let failures = 0;
+    const startedAt = Date.now();
+    const delays = [1200, 2200, 4200];
+
+    const schedule = () => {
+      timer = setTimeout(poll, delays[Math.min(attempt, delays.length - 1)]);
+      attempt += 1;
+    };
+
+    const fail = (message: string) => {
+      setActionError(message);
+      toast.error(message);
+      setPendingTask(null);
+    };
+
+    async function poll() {
+      try {
+        const res = await getAnalysisTaskAction(taskId, scanId);
+        if (cancelled) return;
+        failures = 0;
+
+        const status = (res.task_status ?? res.status ?? "").toLowerCase();
+        const hasReport =
+          status === "success" ||
+          res.overall_score != null ||
+          Object.keys(res.scores ?? {}).length > 0 ||
+          (res.recommended_products?.length ?? 0) > 0;
+
+        if (hasReport) {
+          setResult(res);
+          setPendingTask(null);
+          toast.success("Analysis complete");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          return;
+        }
+
+        if (
+          status === "error" ||
+          status === "failed" ||
+          status === "cancelled"
+        ) {
+          fail(res.message || "Analysis failed. Please try again.");
+          return;
+        }
+
+        if (Date.now() - startedAt > 10 * 60 * 1000) {
+          fail("Analysis is taking longer than expected. Please try again.");
+          return;
+        }
+      } catch (err) {
+        if (cancelled) return;
+        failures += 1;
+        if (failures >= 3) {
+          fail(
+            err instanceof Error
+              ? err.message
+              : "Could not fetch the analysis. Please try again.",
+          );
+          return;
+        }
+      }
+      if (!cancelled) schedule();
+    }
+
+    schedule();
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [pendingTask]);
+
   const retakeAll = () => {
     setShots((prev) => {
       if (prev.front) URL.revokeObjectURL(prev.front.url);
@@ -489,6 +596,7 @@ export function ScanModule({ mode }: { mode: Mode }) {
       return { front: null, side: null };
     });
     setResult(null);
+    setPendingTask(null);
     setActionError(null);
   };
 
@@ -497,7 +605,34 @@ export function ScanModule({ mode }: { mode: Mode }) {
   if (result) {
     return (
       <div className="flex flex-col gap-5">
-        <ResultPanel mode={mode} result={result} onRetake={retakeAll} />
+        <ScanResultPanel
+          mode={mode}
+          result={result}
+          images={{ front: shots.front?.url, side: shots.side?.url }}
+          onRetake={retakeAll}
+        />
+      </div>
+    );
+  }
+
+  if (pendingTask) {
+    return (
+      <div className="flex flex-col items-center gap-4 rounded-2xl border bg-card p-8 text-center sm:p-12">
+        <span className="flex size-14 items-center justify-center rounded-2xl bg-primary/10">
+          <Loader2Icon className="size-7 animate-spin text-primary" />
+        </span>
+        <div>
+          <h2 className="text-xl font-extrabold text-foreground">
+            {mode === "hair" ? "Hair" : "Skin"} analysis in progress
+          </h2>
+          <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+            Our AI is examining your photos. This usually takes under a minute —
+            please keep this tab open while we prepare your report.
+          </p>
+        </div>
+        <Button variant="outline" className="rounded-full" onClick={retakeAll}>
+          Cancel
+        </Button>
       </div>
     );
   }
@@ -538,6 +673,11 @@ export function ScanModule({ mode }: { mode: Mode }) {
                 <div className="flex items-center justify-between">
                   <p className="text-sm font-bold text-foreground">
                     {slot.label}
+                    {slot.optional && (
+                      <span className="ml-2 rounded-full bg-secondary px-2 py-0.5 align-middle text-[10px] font-semibold text-muted-foreground">
+                        Optional
+                      </span>
+                    )}
                   </p>
                   {shot && (
                     <button
@@ -609,8 +749,8 @@ export function ScanModule({ mode }: { mode: Mode }) {
               Guided multi-angle capture
             </p>
             <p className="text-xs text-muted-foreground">
-              Open the camera once — it walks you through front, turn right,
-              and turn left, then fills both photo slots automatically.
+              Open the camera once — it walks you through front, turn right, and
+              turn left, then fills both photo slots automatically.
             </p>
           </div>
           <Button
@@ -629,13 +769,13 @@ export function ScanModule({ mode }: { mode: Mode }) {
         <div>
           <p className="text-sm font-bold text-foreground">
             {ready
-              ? "Both photos are ready"
-              : "Capture both photos to continue"}
+              ? "Your front photo is ready"
+              : "Add a front photo to continue"}
           </p>
           <p className="text-xs text-muted-foreground">
             {mode === "hair"
-              ? "Your hair answers (if any) are included with the scan."
-              : "Your selected concerns are included with the scan."}
+              ? "A side photo is optional — your hair answers (if any) are included with the scan."
+              : "A side photo is optional — your selected concerns are included with the scan."}
           </p>
         </div>
         <div className="flex gap-2">
@@ -652,7 +792,7 @@ export function ScanModule({ mode }: { mode: Mode }) {
           )}
           <Button
             onClick={submit}
-            disabled={!ready || submitting}
+            //disabled={!ready || submitting}
             className="rounded-full bg-olive px-6 hover:bg-olive/90"
           >
             <ScanFaceIcon />
@@ -679,79 +819,22 @@ export function ScanModule({ mode }: { mode: Mode }) {
   );
 }
 
-/* ------------------------------ result panel ------------------------------ */
-
-function ResultPanel({
-  mode,
-  result,
-  onRetake,
-}: {
-  mode: Mode;
-  result: AnalysisResult;
-  onRetake: () => void;
-}) {
-  const details = result.results ?? result.recommendations ?? result;
-
-  return (
-    <Card className="rounded-2xl border p-0">
-      <CardContent className="flex flex-col gap-4 p-5 sm:p-6">
-        <div className="flex items-center gap-3">
-          <span className="flex size-11 items-center justify-center rounded-xl bg-emerald-500/10">
-            <CheckIcon className="size-5 text-emerald-600" />
-          </span>
-          <div>
-            <h2 className="text-lg font-extrabold text-foreground">
-              {mode === "hair" ? "Hair" : "Skin"} analysis complete
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              {result.task_id
-                ? `Task ID: ${result.task_id}`
-                : "Your report is being prepared."}
-              {result.status ? ` · Status: ${result.status}` : ""}
-            </p>
-          </div>
-        </div>
-
-        <details className="rounded-xl border bg-background p-4">
-          <summary className="cursor-pointer text-sm font-bold text-foreground">
-            View raw report
-          </summary>
-          <pre className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap break-words text-[11px] text-muted-foreground">
-            {JSON.stringify(details, null, 2)}
-          </pre>
-        </details>
-
-        <div className="flex flex-wrap gap-2">
-          <Button
-            asChild
-            className="rounded-full bg-primary hover:bg-primary/90"
-          >
-            <Link href="/ai-analyser">Back to AI Analyser</Link>
-          </Button>
-          <Button variant="outline" className="rounded-full" onClick={onRetake}>
-            <RefreshCwIcon />
-            Scan again
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
 /* ------------------------------ constants -------------------------------- */
 
-const SLOTS: { key: Slot; label: string; hint: string }[] = [
-  {
-    key: "front",
-    label: "Front photo",
-    hint: "Face the camera straight on, neutral expression.",
-  },
-  {
-    key: "side",
-    label: "Side photo",
-    hint: "Turn your head slightly to one side, still looking ahead.",
-  },
-];
+const SLOTS: { key: Slot; label: string; hint: string; optional?: boolean }[] =
+  [
+    {
+      key: "front",
+      label: "Front photo",
+      hint: "Face the camera straight on, neutral expression.",
+    },
+    {
+      key: "side",
+      label: "Side photo",
+      hint: "Turn your head slightly to one side, still looking ahead.",
+      optional: true,
+    },
+  ];
 
 const CONCERNS_KEY = "aiScanConcerns";
 const HAIR_ANSWERS_KEY = "aiScanHairAnswers";

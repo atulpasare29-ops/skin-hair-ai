@@ -129,14 +129,56 @@ const beforeAfter = [
 ];
 
 /* --------------------------------------------------------- */
-
+/* ---------- TEST DATA — remove or gate before launch ---------- */
+const MOCK_TESTIMONIALS = [
+  {
+    name: "Priya Sharma",
+    stars: 5,
+    text: "The AI skin analysis was shockingly accurate — it picked up pigmentation I'd been ignoring for years. Dr. Richa's plan cleared it in 6 weeks. Highly recommend.",
+  },
+  {
+    name: "Anjali Deshmukh",
+    stars: 5,
+    text: "I was skeptical about the hair analysis, but the personalized routine actually worked. My hair fall reduced drastically within 2 months. Genuinely thankful.",
+  },
+  {
+    name: "Rahul Kulkarni",
+    stars: 4,
+    text: "Very professional consultation. The weight management plan was realistic, not a crash diet. Lost 8 kg in 3 months without feeling starved.",
+  },
+  {
+    name: "Sneha Patil",
+    stars: 5,
+    text: "Booked online, got an instant AI report, then a follow-up from the clinic the same day. The whole experience felt premium and personalized.",
+  },
+  {
+    name: "Vikram Joshi",
+    stars: 5,
+    text: "Best skin clinic in Nagpur, hands down. The before/after results on their site are real — I'm proof. Acne scars are almost gone.",
+  },
+];
 export default async function Home() {
-  const [{ best_selling, testimonials }, settings, treatmentsData] =
-    await Promise.all([
-      getHome(),
-      getSettings(),
-      getTreatments({ per_page: 3 }),
-    ]);
+  const [
+    { best_selling, testimonials: realTestimonials },
+    settings,
+    treatmentsData,
+  ] = await Promise.all([
+    getHome(),
+    getSettings(),
+    getTreatments({ per_page: 3 }),
+  ]);
+
+  // Toggle with env var so you can't ship mock by accident
+  const USE_MOCK =
+    process.env.NODE_ENV !== "production" ||
+    process.env.NEXT_PUBLIC_USE_MOCK === "1";
+
+  const testimonials =
+    realTestimonials && realTestimonials.length > 0
+      ? realTestimonials
+      : USE_MOCK
+        ? MOCK_TESTIMONIALS
+        : [];
 
   const whatsappUrl =
     settings.contact.whatsapp_url ?? settings.social.whatsapp ?? "#";

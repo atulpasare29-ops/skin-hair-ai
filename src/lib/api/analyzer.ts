@@ -3,7 +3,8 @@ import type { AnalysisResult } from "./types";
 
 type AnalyzeInput = {
   front: File;
-  side: File;
+  /** Optional second angle — omitted from the payload when absent. */
+  side?: File;
   user_id?: number;
   questions?: Record<string, string>;
 };
@@ -86,8 +87,13 @@ export function analyzeHairAuthed(
 }
 
 /** GET /analyzer/task/{taskId} — polls PerfectCorp results. */
-export function getAnalysisTask(taskId: string): Promise<AnalysisResult> {
-  return apiFetch<AnalysisResult>(`/analyzer/task/${taskId}`, {
+export function getAnalysisTask(
+  taskId: string,
+  opts: { scanId?: number | null; token?: string | null } = {},
+): Promise<AnalysisResult> {
+  const query = opts.scanId ? `?scan_id=${opts.scanId}` : "";
+  return apiFetch<AnalysisResult>(`/analyzer/task/${taskId}${query}`, {
     timeoutMs: 30000,
+    token: opts.token,
   });
 }

@@ -1,7 +1,7 @@
 // components/booking-flow.tsx
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import {
@@ -11,6 +11,7 @@ import {
   Check,
   Calendar as CalendarIconLucide,
   User as UserIcon,
+  AlertCircle,
 } from "lucide-react";
 import type { BookingTreatment, SiteSettings, Treatment } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -24,11 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   Popover,
   PopoverContent,
@@ -38,20 +35,52 @@ import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
 
 type Step = 1 | 2 | 3;
-
 type Service = "skin" | "hair" | "weight";
 
-/** Mirrors the backend default (CONSULTATION_FEE_INR); the pay step shows
- *  the authoritative split returned by the API. */
+/** Mirrors the backend default (CONSULTATION_FEE_INR). */
 const CONSULTATION_FEE_INR = 500;
 
-// Matches the backend user from `@/lib/auth` (GET /user)
 type AuthUser = {
   name?: string | null;
   email?: string | null;
   phone?: string | null;
   age?: number | string | null;
 } | null;
+
+type FieldErrors = Partial<
+  Record<"date" | "time" | "name" | "phone" | "age" | "email", string>
+>;
+type TouchedFields = Partial<Record<keyof FieldErrors, boolean>>;
+
+/* ---------------- Validation helpers ---------------- */
+
+const stripPhone = (v: string) => v.replace(/\D/g, "");
+
+/** Accepts 9876543210, 09876543210, 919876543210 → returns last 10 digits */
+const normalizePhone = (v: string) => {
+  const d = stripPhone(v);
+  if (d.length === 10) return d;
+  if (d.length === 11 && d.startsWith("0")) return d.slice(1);
+  if (d.length === 12 && d.startsWith("91")) return d.slice(2);
+  return d.length > 10 ? d.slice(-10) : d;
+};
+
+const validateName = (v: string) => v.trim().length >= 2;
+
+const validatePhone = (v: string) => {
+  const d = normalizePhone(v);
+  return d.length === 10 && /^[6-9]/.test(d);
+};
+
+const validateAge = (v: string) => {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 120;
+};
+
+const validateEmail = (v: string) =>
+  !v.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+
+/* ---------------- Component ---------------- */
 
 export function BookingFlow({
   settings,
@@ -72,29 +101,123 @@ export function BookingFlow({
   const [isOpen, setIsOpen] = useState(autoOpen);
   const [step, setStep] = useState<Step>(1);
 
-  // Form State - Pre-filled with user data if available
+  // Form state
   const [date, setDate] = useState<Date | undefined>(undefined);
   const [time, setTime] = useState("");
-  const [name, setName] = useState(user?.name || "");
-  const [phone, setPhone] = useState(user?.phone || "");
-  const [email, setEmail] = useState(user?.email || "");
-  const [age, setAge] = useState(user?.age?.toString() || "");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [age, setAge] = useState("");
   const [service, setService] = useState<Service>(initialService);
   const [mode, setMode] = useState("online");
   const [notes, setNotes] = useState("");
 
-  // Handlers
-  const handleNext = () => {
-    if (step === 1 && (!date || !time)) return;
-    // Validation: only require name/phone/age if not already provided by user
-    if (step === 2 && (!name || !phone || !age)) return;
-    setStep((prev) => (prev + 1) as Step);
+  // Validation state
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [touched, setTouched] = useState<TouchedFields>({});
+
+  /* ---- Prefill from user (runs whenever user prop arrives/changes) ---- */
+  useEffect(() => {
+    if (!user) return;
+    setName((prev) => prev || user.name || "");
+    setPhone((prev) => prev || normalizePhone(user.phone || ""));
+    setEmail((prev) => prev || user.email || "");
+    setAge((prev) => prev || (user.age != null ? String(user.age) : ""));
+  }, [user]);
+
+  /* ---- Reset step/errors when dialog closes ---- */
+  useEffect(() => {
+    if (!isOpen) {
+      setStep(1);
+      setErrors({});
+      setTouched({});
+    }
+  }, [isOpen]);
+
+  /* ---- Per-step validation ---- */
+  const validateStep = (s: Step): FieldErrors => {
+    const e: FieldErrors = {};
+    if (s === 1) {
+      if (!date) e.date = "Please pick a preferred date.";
+      if (!time) e.time = "Please pick a time slot.";
+    }
+    if (s === 2) {
+      if (!validateName(name))
+        e.name = "Enter your full name (min 2 characters).";
+      if (!validatePhone(phone))
+        e.phone = "Enter a valid 10-digit Indian mobile number.";
+      if (!validateAge(age)) e.age = "Enter a valid age between 1 and 120.";
+      if (!validateEmail(email))
+        e.email = "Enter a valid email address or leave it blank.";
+    }
+    return e;
   };
 
-  const handleBack = () => setStep((prev) => (prev - 1) as Step);
+  const markTouched = (field: keyof FieldErrors) =>
+    setTouched((prev) => ({ ...prev, [field]: true }));
+
+  /** Live-validate a field after it's been touched */
+  const liveValidate = (field: keyof FieldErrors, value: string) => {
+    if (!touched[field]) return;
+    const e: FieldErrors = {};
+    if (field === "name" && !validateName(value))
+      e.name = "Enter your full name.";
+    if (field === "phone" && !validatePhone(value))
+      e.phone = "Enter a valid 10-digit mobile number.";
+    if (field === "age" && !validateAge(value))
+      e.age = "Enter a valid age (1-120).";
+    if (field === "email" && !validateEmail(value))
+      e.email = "Enter a valid email.";
+    setErrors((prev) => {
+      const next = { ...prev };
+      if (e[field]) next[field] = e[field];
+      else delete next[field];
+      return next;
+    });
+  };
+
+  const handleNext = () => {
+    const e = validateStep(step);
+    setErrors(e);
+    if (step === 1) setTouched((t) => ({ ...t, date: true, time: true }));
+    if (step === 2)
+      setTouched((t) => ({
+        ...t,
+        name: true,
+        phone: true,
+        age: true,
+        email: true,
+      }));
+    if (Object.keys(e).length > 0) return;
+    setStep((s) => (s + 1) as Step);
+  };
+
+  const handleBack = () => {
+    setErrors({});
+    setStep((s) => (s - 1) as Step);
+  };
 
   const handleConfirm = () => {
+    // Final defensive re-validation of both steps
+    const all = { ...validateStep(1), ...validateStep(2) };
+    if (Object.keys(all).length > 0) {
+      setErrors(all);
+      setTouched({
+        date: true,
+        time: true,
+        name: true,
+        phone: true,
+        age: true,
+        email: true,
+      });
+      // Jump back to the step with the first error
+      if (all.date || all.time) setStep(1);
+      else setStep(2);
+      return;
+    }
+
     setIsOpen(false);
+
     const formattedDate = date ? format(date, "yyyy-MM-dd") : "";
     const category =
       service === "hair"
@@ -102,15 +225,16 @@ export function BookingFlow({
         : service === "weight"
           ? "weight_management"
           : "skin_care";
+
     const params = new URLSearchParams({
       date: formattedDate,
       time,
       mode,
       category,
-      name,
-      phone,
+      name: name.trim(),
+      phone: normalizePhone(phone),
       age,
-      email,
+      email: email.trim(),
       notes,
     });
     if (treatment) {
@@ -121,19 +245,27 @@ export function BookingFlow({
     router.push(`/book-consultation/pay/71?${params.toString()}`);
   };
 
-  const generateTimeSlots = () => {
-    const slots = [];
+  /* ---- Time slots (memoised) ---- */
+  const timeSlots = useMemo(() => {
+    const slots: string[] = [];
     for (let hour = 9; hour <= 18; hour++) {
       for (const min of ["00", "30"]) {
         const period = hour >= 12 ? "PM" : "AM";
         const displayHour = hour > 12 ? hour - 12 : hour === 0 ? 12 : hour;
-        slots.push(
-          `${displayHour.toString().padStart(2, "0")}:${min} ${period}`,
-        );
+        slots.push(`${String(displayHour).padStart(2, "0")}:${min} ${period}`);
       }
     }
     return slots;
-  };
+  }, []);
+
+  /* ---- Reusable error line ---- */
+  const FieldError = ({ msg }: { msg?: string }) =>
+    msg ? (
+      <p className="flex items-center gap-1 text-xs font-medium text-red-600">
+        <AlertCircle className="size-3" />
+        {msg}
+      </p>
+    ) : null;
 
   return (
     <>
@@ -202,18 +334,21 @@ export function BookingFlow({
           </div>
 
           <div className="p-6 min-h-[300px]">
-            {/* STEP 1: Date & Time */}
+            {/* ============ STEP 1 ============ */}
             {step === 1 && (
               <div className="grid gap-6 sm:grid-cols-2">
                 <div className="space-y-2 flex flex-col">
-                  <Label>Preferred Date</Label>
+                  <Label htmlFor="booking-date">Preferred Date</Label>
                   <Popover>
                     <PopoverTrigger asChild>
                       <Button
-                        variant={"outline"}
+                        id="booking-date"
+                        variant="outline"
+                        aria-invalid={!!(touched.date && errors.date)}
                         className={cn(
                           "w-full justify-start text-left font-normal bg-white h-11",
                           !date && "text-muted-foreground",
+                          touched.date && errors.date && "border-red-500",
                         )}
                       >
                         <CalendarIconLucide className="mr-2 h-4 w-4" />
@@ -224,57 +359,77 @@ export function BookingFlow({
                       <Calendar
                         mode="single"
                         selected={date}
-                        onSelect={setDate}
+                        onSelect={(d) => {
+                          setDate(d);
+                          markTouched("date");
+                          if (d) setErrors((e) => ({ ...e, date: undefined }));
+                        }}
                         disabled={(d) =>
                           d < new Date(new Date().setHours(0, 0, 0, 0))
                         }
                       />
                     </PopoverContent>
                   </Popover>
+                  {touched.date && <FieldError msg={errors.date} />}
                 </div>
 
                 <div className="space-y-2 flex flex-col">
-                  <Label>Preferred Time</Label>
-                  <Select value={time} onValueChange={setTime}>
-                    <SelectTrigger className="w-full bg-white h-11">
+                  <Label htmlFor="booking-time">Preferred Time</Label>
+                  <Select
+                    value={time}
+                    onValueChange={(v) => {
+                      setTime(v);
+                      markTouched("time");
+                      setErrors((e) => ({ ...e, time: undefined }));
+                    }}
+                  >
+                    <SelectTrigger
+                      id="booking-time"
+                      aria-invalid={!!(touched.time && errors.time)}
+                      className={cn(
+                        "w-full bg-white h-11",
+                        touched.time && errors.time && "border-red-500",
+                      )}
+                    >
                       <div className="flex items-center gap-2">
                         <Clock className="size-4 text-gray-400" />
                         <SelectValue placeholder="Select time slot" />
                       </div>
                     </SelectTrigger>
                     <SelectContent className="max-h-[200px]">
-                      {generateTimeSlots().map((slot) => (
+                      {timeSlots.map((slot) => (
                         <SelectItem key={slot} value={slot}>
                           {slot}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
+                  {touched.time && <FieldError msg={errors.time} />}
                 </div>
 
                 <div className="space-y-2 flex flex-col sm:col-span-2">
-                  <Label>Consultation Mode</Label>
+                  <Label htmlFor="booking-mode">Consultation Mode</Label>
                   <Select value={mode} onValueChange={setMode}>
-                    <SelectTrigger className="w-full bg-white h-11">
+                    <SelectTrigger
+                      id="booking-mode"
+                      className="w-full bg-white h-11"
+                    >
                       <SelectValue placeholder="Select mode" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="online">
                         Online (Video Consultation)
                       </SelectItem>
-                      <SelectItem value="offline">
-                        In-Clinic Visit
-                      </SelectItem>
+                      <SelectItem value="offline">In-Clinic Visit</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
               </div>
             )}
 
-            {/* STEP 2: Details (Pre-filled) */}
+            {/* ============ STEP 2 ============ */}
             {step === 2 && (
               <div className="space-y-4">
-                {/* Show a subtle indicator if data was pre-filled */}
                 {user && (
                   <div className="flex items-center gap-2 rounded-lg bg-blue-50 p-3 text-xs text-blue-700">
                     <UserIcon className="size-4" />
@@ -287,53 +442,102 @@ export function BookingFlow({
 
                 <div className="grid gap-4 sm:grid-cols-3">
                   <div className="space-y-2 sm:col-span-2">
-                    <Label>Patient Full Name</Label>
+                    <Label htmlFor="booking-name">Patient Full Name</Label>
                     <Input
+                      id="booking-name"
                       value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="Atul pasare"
-                      className="bg-white"
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        liveValidate("name", e.target.value);
+                      }}
+                      onBlur={() => markTouched("name")}
+                      aria-invalid={!!(touched.name && errors.name)}
+                      placeholder="Atul Pasare"
+                      className={cn(
+                        "bg-white",
+                        touched.name && errors.name && "border-red-500",
+                      )}
                     />
+                    {touched.name && <FieldError msg={errors.name} />}
                   </div>
                   <div className="space-y-2">
-                    <Label>Age</Label>
+                    <Label htmlFor="booking-age">Age</Label>
                     <Input
-                      type="number"
+                      id="booking-age"
+                      type="text"
+                      inputMode="numeric"
                       value={age}
-                      onChange={(e) => setAge(e.target.value)}
+                      onChange={(e) => {
+                        const digits = e.target.value
+                          .replace(/\D/g, "")
+                          .slice(0, 3);
+                        setAge(digits);
+                        liveValidate("age", digits);
+                      }}
+                      onBlur={() => markTouched("age")}
+                      aria-invalid={!!(touched.age && errors.age)}
                       placeholder="22"
-                      className="bg-white"
+                      className={cn(
+                        "bg-white",
+                        touched.age && errors.age && "border-red-500",
+                      )}
                     />
+                    {touched.age && <FieldError msg={errors.age} />}
                   </div>
                 </div>
+
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <Label>Mobile Number</Label>
+                    <Label htmlFor="booking-phone">Mobile Number</Label>
                     <Input
+                      id="booking-phone"
+                      type="tel"
+                      inputMode="numeric"
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="77777777"
-                      className="bg-white"
+                      onChange={(e) => {
+                        const digits = normalizePhone(e.target.value);
+                        setPhone(digits);
+                        liveValidate("phone", digits);
+                      }}
+                      onBlur={() => markTouched("phone")}
+                      aria-invalid={!!(touched.phone && errors.phone)}
+                      placeholder="9876543210"
+                      className={cn(
+                        "bg-white",
+                        touched.phone && errors.phone && "border-red-500",
+                      )}
                     />
+                    {touched.phone && <FieldError msg={errors.phone} />}
                   </div>
                   <div className="space-y-2">
-                    <Label>Email (optional)</Label>
+                    <Label htmlFor="booking-email">Email (optional)</Label>
                     <Input
+                      id="booking-email"
                       type="email"
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        liveValidate("email", e.target.value);
+                      }}
+                      onBlur={() => markTouched("email")}
+                      aria-invalid={!!(touched.email && errors.email)}
                       placeholder="atul@example.com"
-                      className="bg-white"
+                      className={cn(
+                        "bg-white",
+                        touched.email && errors.email && "border-red-500",
+                      )}
                     />
+                    {touched.email && <FieldError msg={errors.email} />}
                   </div>
                 </div>
+
                 <div className="space-y-2">
-                  <Label>Service</Label>
+                  <Label htmlFor="booking-service">Service</Label>
                   <Select
                     value={service}
                     onValueChange={(v) => setService(v as Service)}
                   >
-                    <SelectTrigger className="bg-white">
+                    <SelectTrigger id="booking-service" className="bg-white">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -343,9 +547,13 @@ export function BookingFlow({
                     </SelectContent>
                   </Select>
                 </div>
+
                 <div className="space-y-2">
-                  <Label>Treatment History / Health Issues (optional)</Label>
+                  <Label htmlFor="booking-notes">
+                    Treatment History / Health Issues (optional)
+                  </Label>
                   <Textarea
+                    id="booking-notes"
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     className="bg-white resize-none"
@@ -355,7 +563,7 @@ export function BookingFlow({
               </div>
             )}
 
-            {/* STEP 3: Confirm */}
+            {/* ============ STEP 3 ============ */}
             {step === 3 && (
               <div className="rounded-xl border bg-white p-5 space-y-4">
                 <h3 className="font-bold text-lg text-gray-900 border-b pb-2">
@@ -384,7 +592,9 @@ export function BookingFlow({
                   <div className="font-medium text-right">{name || "—"}</div>
 
                   <div className="text-muted-foreground">Phone:</div>
-                  <div className="font-medium text-right">{phone || "—"}</div>
+                  <div className="font-medium text-right">
+                    {normalizePhone(phone) || "—"}
+                  </div>
 
                   <div className="border-t pt-3 text-muted-foreground">
                     Consultation Fee:

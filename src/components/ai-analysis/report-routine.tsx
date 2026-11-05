@@ -1,6 +1,8 @@
 import { MoonIcon, SunIcon } from "lucide-react";
 
-const morning = [
+export type RoutineStep = { name: string; desc: string };
+
+const DEFAULT_MORNING: RoutineStep[] = [
   {
     name: "EXNE Facewash",
     desc: "Morning and night. Massage over damp skin for about a minute, then rinse with lukewarm water.",
@@ -23,13 +25,19 @@ const morning = [
   },
 ];
 
-const night = [
+const DEFAULT_NIGHT: RoutineStep[] = [
   { name: "Gentle cleanser", desc: "Remove buildup from the day." },
   { name: "Retinoid / active", desc: "Apply as prescribed, on dry skin." },
   { name: "Barrier moisturizer", desc: "Lock in hydration overnight." },
 ];
 
-export function ReportRoutine() {
+export function ReportRoutine({
+  morning = DEFAULT_MORNING,
+  night = DEFAULT_NIGHT,
+}: {
+  morning?: RoutineStep[];
+  night?: RoutineStep[];
+}) {
   return (
     <section className="mt-6 rounded-2xl border bg-background p-4 sm:p-6">
       <h3 className="text-base font-extrabold text-foreground">🌱 Routine</h3>
@@ -45,15 +53,21 @@ export function ReportRoutine() {
             Morning Routine
           </p>
           <ul className="space-y-3">
-            {morning.map((m) => (
-              <li key={m.name} className="flex gap-3">
-                <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
-                <div>
-                  <p className="text-xs font-bold text-foreground">{m.name}</p>
-                  <p className="text-[11px] text-muted-foreground">{m.desc}</p>
-                </div>
+            {morning.length === 0 ? (
+              <li className="text-xs text-muted-foreground">
+                No morning steps in your plan yet.
               </li>
-            ))}
+            ) : (
+              morning.map((m) => (
+                <li key={m.name} className="flex gap-3">
+                  <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
+                  <div>
+                    <p className="text-xs font-bold text-foreground">{m.name}</p>
+                    <p className="text-[11px] text-muted-foreground">{m.desc}</p>
+                  </div>
+                </li>
+              ))
+            )}
           </ul>
         </div>
 
@@ -64,15 +78,21 @@ export function ReportRoutine() {
             Night Routine
           </p>
           <ul className="space-y-3">
-            {night.map((m) => (
-              <li key={m.name} className="flex gap-3">
-                <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-olive" />
-                <div>
-                  <p className="text-xs font-bold text-foreground">{m.name}</p>
-                  <p className="text-[11px] text-muted-foreground">{m.desc}</p>
-                </div>
+            {night.length === 0 ? (
+              <li className="text-xs text-muted-foreground">
+                No evening steps in your plan yet.
               </li>
-            ))}
+            ) : (
+              night.map((m) => (
+                <li key={m.name} className="flex gap-3">
+                  <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-olive" />
+                  <div>
+                    <p className="text-xs font-bold text-foreground">{m.name}</p>
+                    <p className="text-[11px] text-muted-foreground">{m.desc}</p>
+                  </div>
+                </li>
+              ))
+            )}
           </ul>
         </div>
       </div>

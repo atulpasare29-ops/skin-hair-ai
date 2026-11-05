@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 
-const faces = [
+const DEFAULT_FACES = [
   "/images/before_acne.png",
   "/images/before_acne.png",
   "/images/before_acne.png",
@@ -13,22 +13,34 @@ const faces = [
 export function ReportFaceCarousel({
   score = 65,
   confidence = 98,
+  confidenceText,
+  images,
 }: {
   score?: number;
   confidence?: number;
+  /** Free-text confidence from the API (replaces the numeric % label). */
+  confidenceText?: string | null;
+  /** Optional captured photo URLs (blob:/https:) — falls back to defaults. */
+  images?: (string | null | undefined)[];
 }) {
+  const faces = (images ?? []).filter((src): src is string => Boolean(src));
+  const list = faces.length > 0 ? faces : DEFAULT_FACES;
   const [i, setI] = useState(0);
-  const prev = () => setI((v) => (v - 1 + faces.length) % faces.length);
-  const next = () => setI((v) => (v + 1) % faces.length);
+  const current = list[Math.min(i, list.length - 1)];
+  const prev = () => setI((v) => (v - 1 + list.length) % list.length);
+  const next = () => setI((v) => (v + 1) % list.length);
 
   return (
     <div className="relative aspect-square overflow-hidden rounded-2xl bg-muted">
       <Image
-        key={faces[i]}
-        src={faces[i]}
+        key={current}
+        src={current}
         alt={`Face ${i + 1}`}
         fill
         sizes="(min-width: 1024px) 260px, 100vw"
+        unoptimized={
+          current.startsWith("blob:") || current.startsWith("data:")
+        }
         className="object-cover animate-[fadeIn_400ms_ease-out]"
       />
 
@@ -55,15 +67,21 @@ export function ReportFaceCarousel({
         </div>
         <div className="text-left leading-tight">
           <p className="text-[10px] font-bold text-foreground">Overall Score</p>
-          <p className="text-[9px] text-muted-foreground">
-            {confidence}% Confidence
-          </p>
+          {confidenceText ? (
+            <p className="max-w-[150px] text-[9px] text-muted-foreground">
+              {confidenceText}
+            </p>
+          ) : (
+            <p className="text-[9px] text-muted-foreground">
+              {confidence}% Confidence
+            </p>
+          )}
         </div>
       </div>
 
       {/* Dots */}
       <div className="absolute bottom-2 left-1/2 flex -translate-x-1/2 translate-y-8 gap-1.5">
-        {faces.map((_, idx) => (
+        {list.map((_, idx) => (
           <button
             key={idx}
             onClick={() => setI(idx)}

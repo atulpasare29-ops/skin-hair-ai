@@ -296,9 +296,79 @@ export interface PaymentVerifyPayload {
 
 // ---------- Analyzer / Reports ----------
 
+export interface AnalysisIssue {
+  name: string;
+  ui_score?: number;
+  severity?: number;
+  level?: string;
+}
+
+export interface AnalysisConcern {
+  name: string;
+  score?: number;
+  level?: string;
+}
+
+export interface AnalysisProduct {
+  id: number;
+  name?: string;
+  slug?: string | null;
+  price?: number | null;
+  original_price?: number | null;
+  discount_price?: number | null;
+  discount_percentage?: number | null;
+  image_url?: string | null;
+  description?: string | null;
+}
+
+export interface AnalysisTreatment {
+  id: number;
+  title?: string;
+  type?: string | null;
+  description?: string | null;
+  cover_image_url?: string | null;
+  price?: number | null;
+  video_url?: string | null;
+  embed_url?: string | null;
+}
+
+export interface AnalysisRoutine {
+  product_name?: string;
+  name?: string;
+  frequency?: string | null;
+  slot?: string | null;
+  instructions?: string | null;
+  description?: string | null;
+}
+
 export interface AnalysisResult {
+  ok?: boolean;
+  demo?: boolean;
+  type?: "skin" | "hair";
   task_id?: string;
+  task_status?: string;
+  scan_id?: number | null;
   status?: string;
+  message?: string | null;
+  skin_type?: string | null;
+  hair_condition?: string | null;
+  image_url?: string | null;
+  /** Per-concern severity — 0 = best, 100 = worst. */
+  scores?: Record<string, number>;
+  /** PerfectCorp native scores (higher = healthier); present in some payloads. */
+  ui_scores?: Record<string, number>;
+  top_concerns?: AnalysisConcern[];
+  issues?: AnalysisIssue[];
+  /** 0–100, higher = healthier. */
+  overall_score?: number | null;
+  skin_age?: number | null;
+  confidence?: string | null;
+  mask_urls?: Record<string, string[]>;
+  recommended_products?: AnalysisProduct[];
+  recommended_treatments?: AnalysisTreatment[];
+  recommended_products_label?: string | null;
+  recommended_treatments_label?: string | null;
+  routines?: AnalysisRoutine[];
   results?: unknown;
   recommendations?: unknown;
   [key: string]: unknown;
