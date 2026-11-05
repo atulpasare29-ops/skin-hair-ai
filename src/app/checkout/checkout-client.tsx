@@ -34,13 +34,20 @@ type Props = {
 };
 
 type Phase = "idle" | "creating" | "payment" | "verifying" | "done";
-type FieldErrors = Partial<
-  Record<
-    "name" | "email" | "phone" | "address1" | "city" | "state" | "pincode",
-    string
-  >
->;
+// ✅ ADD this
+type FormState = {
+  name: string;
+  email: string;
+  phone: string;
+  address1: string;
+  address2: string;
+  city: string;
+  state: string;
+  pincode: string;
+  country: string;
+};
 
+type FieldErrors = Partial<Record<keyof FormState, string>>;
 /* ---------- Helpers ---------- */
 
 /** "+91 98765 43210" / "09876543210" / "9876543210" → "9876543210" */
@@ -110,7 +117,7 @@ export function CheckoutClient({ user, defaultAddress }: Props) {
   const router = useRouter();
 
   /* --- Initial form state: prefill user + defaultAddress --- */
-  const [form, setForm] = useState(() => ({
+  const [form, setForm] = useState<FormState>(() => ({
     name: user?.name?.trim() || "",
     email: user?.email?.trim() || "",
     phone: normalizePhoneForDisplay(user?.phone || ""),
@@ -134,6 +141,18 @@ export function CheckoutClient({ user, defaultAddress }: Props) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  // ✅ ADD this
+  type FormState = {
+    name: string;
+    email: string;
+    phone: string;
+    address1: string;
+    address2: string;
+    city: string;
+    state: string;
+    pincode: string;
+    country: string;
+  };
 
   /* --- Defensive sync: if user/defaultAddress arrive AFTER mount --- */
   useEffect(() => {
@@ -169,7 +188,7 @@ export function CheckoutClient({ user, defaultAddress }: Props) {
 
   /* --- Per-field validation --- */
   const validateField = (
-    key: keyof typeof form,
+    key: keyof FormState,
     value: string,
   ): string | undefined => {
     switch (key) {
@@ -198,13 +217,17 @@ export function CheckoutClient({ user, defaultAddress }: Props) {
     }
   };
 
-  const setField = (key: keyof typeof form, value: string) => {
+  // from: key: keyof typeof form
+  // to:   key: keyof FormState
+  const setField = (key: keyof FormState, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }));
+
     // Re-validate this field if it was already showing an error
     if (fieldErrors[key]) {
       const err = validateField(key, value);
       setFieldErrors((prev) => ({ ...prev, [key]: err }));
     }
+
     // Clear the global banner as soon as user starts fixing things
     if (error) setError(null);
   };
