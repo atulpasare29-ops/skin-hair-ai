@@ -15,15 +15,11 @@ export function BrandLogo({
     return (
       <Link href="/" className={cn("inline-flex items-center", className)}>
         <Image
-          // src="/logo.png"
-          src={
-            logo
-              ? `https://drrichaaiclinic.com/assets/images/logo.png`
-              : "/logo.png"
-          }
+          // src=""
+          src={logo ? `/richa-logo.png` : "/logo.png"}
           alt={logo_alt || name}
-          width={200}
-          height={100}
+          width={100}
+          height={70}
           className=" "
           priority
         />
