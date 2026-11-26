@@ -10,7 +10,13 @@ import { Price } from "@/components/price";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
-export function RecommendedProducts({ products }: { products: Product[] }) {
+export function RecommendedProducts({
+  products,
+  viewAllHref = "/recommended-products",
+}: {
+  products: Product[];
+  viewAllHref?: string;
+}) {
   const scroller = useRef<HTMLDivElement>(null);
   const scroll = (dir: "left" | "right") => {
     const el = scroller.current;
@@ -31,8 +37,8 @@ export function RecommendedProducts({ products }: { products: Product[] }) {
         </div>
         <div className="flex items-center gap-3">
           <Link
-            href="/products"
-            className="hidden text-xs font-semibold text-primary hover:underline sm:inline"
+            href={viewAllHref}
+            className="text-xs font-semibold text-primary hover:underline"
           >
             View All →
           </Link>

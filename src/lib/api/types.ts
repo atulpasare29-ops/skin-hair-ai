@@ -120,11 +120,20 @@ export interface StoredRecommendationsPayload {
   data: unknown[];
 }
 
+export interface UserRecommendationGroup {
+  type: "skin" | "hair" | "weight";
+  scan_id?: number | null;
+  product_ids?: number[];
+  recommended_products?: AnalysisProduct[];
+  meta?: Record<string, unknown> | null;
+  updated_at?: string;
+}
+
 export interface ProductRecommendationsPayload {
   user: { id: number; name: string | null; phone: string | null };
-  skin: unknown;
-  hair: unknown;
-  weight: unknown;
+  skin: UserRecommendationGroup | null;
+  hair: UserRecommendationGroup | null;
+  weight: UserRecommendationGroup | null;
 }
 
 // ---------- Cart / Checkout / Orders / Wishlist ----------

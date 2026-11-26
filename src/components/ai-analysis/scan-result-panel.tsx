@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { RefreshCwIcon } from "lucide-react";
 import type {
-  AnalysisProduct,
   AnalysisResult,
   AnalysisRoutine,
   AnalysisTreatment,
 } from "@/lib/api/types";
-import type { Product, Treatment } from "@/lib/types";
+import { mapAnalysisProducts } from "@/lib/product-map";
+import type { Treatment } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ReportConcernPills, type ConcernPill } from "./report-concern-pills";
@@ -61,7 +61,7 @@ export function ScanResultPanel({
   );
 
   const pills = buildPills(result, overall, scoreEntries);
-  const products = mapProducts(result.recommended_products);
+  const products = mapAnalysisProducts(result.recommended_products);
   const treatments = mapTreatments(result.recommended_treatments);
   const { morning, night } = splitRoutines(result.routines);
 
@@ -272,41 +272,6 @@ function buildPills(
 
   pills.push(...(fromIssues.length > 0 ? fromIssues : fromScores));
   return pills;
-}
-
-function mapProducts(list?: AnalysisProduct[]): Product[] {
-  return (list ?? [])
-    .filter((p) => p && typeof p.id === "number")
-    .map((p) => {
-      const price = p.price ?? p.original_price ?? null;
-      const discountPrice = p.discount_price ?? null;
-      const hasDiscount =
-        discountPrice != null && price != null && discountPrice < price;
-      return {
-        id: p.id,
-        name: p.name ?? "Recommended product",
-        slug: p.slug ?? null,
-        product_type: null,
-        description: p.description ?? null,
-        ingredients: null,
-        benefits: null,
-        how_to_use: null,
-        routine_frequency: null,
-        price,
-        discount_price: discountPrice,
-        selling_price: hasDiscount ? discountPrice : price,
-        has_discount: hasDiscount,
-        discount_percentage: hasDiscount
-          ? Math.round(((price - discountPrice) / price) * 100)
-          : (p.discount_percentage ?? null),
-        reward_points: null,
-        images: p.image_url ? [p.image_url] : [],
-        image: p.image_url ?? null,
-        recommendations_count: 0,
-        is_expert_recommended: true,
-        category: null,
-      };
-    });
 }
 
 function mapTreatments(list?: AnalysisTreatment[]): Treatment[] {

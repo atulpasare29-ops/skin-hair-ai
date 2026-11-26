@@ -62,7 +62,10 @@ export async function ExampleReport() {
       <ReportConcernPills />
 
       {/* Products */}
-      <RecommendedProducts products={productsData.products} />
+      <RecommendedProducts
+        products={productsData.products}
+        viewAllHref="/products"
+      />
 
       {/* Treatments */}
       <RecommendedTreatments treatments={treatmentsData.treatments} />
